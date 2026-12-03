@@ -104,6 +104,26 @@ function decorate() {
       }
       offset = end;
     }
+    if (id === 'profile-birth') addFlag(node);
+  }
+}
+
+function addFlag(node) {
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  let previous = '\n';
+  for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+    const value = text.nodeValue;
+    const at = previous.endsWith('\n') && value.startsWith('日本') ? 0 : value.indexOf('\n日本') + 1;
+    if (at > 0 || (at === 0 && value.startsWith('日本') && previous.endsWith('\n'))) {
+      const flag = element('span');
+      flag.className = 'flag-jp';
+      flag.setAttribute('role', 'img');
+      flag.setAttribute('aria-label', '日本の旗');
+      const target = at ? text.splitText(at) : text;
+      target.parentNode.insertBefore(flag, target);
+      return;
+    }
+    previous = value;
   }
 }
 

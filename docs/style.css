@@ -216,3 +216,4 @@ article a.external{padding-inline-end:1em;background:url("data:image/svg+xml,%3C
 .profile-summary .profile-name span{font-size:.7em}
 article span.anchor{line-height:inherit}
 @media(max-width:650px){.reflist ol.references{margin-inline-start:2.4em}}
+.flag-jp{display:inline-block;width:25px;height:17px;margin-inline-end:.35em;vertical-align:-3px;border:1px solid #ddd;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 3 2'%3E%3Ccircle cx='1.5' cy='1' r='.6' fill='%23bc002d'/%3E%3C/svg%3E") center/100% 100% no-repeat}
