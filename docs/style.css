@@ -196,3 +196,23 @@ article h3 .section-edit{font-size:.76em}
 #edit-current{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft)}
 .edit-actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:1rem}
 #edit-dialog button:disabled{opacity:.6;cursor:wait}
+
+/* Wikipedia article body: lists, footnotes, infobox and links. */
+article h3{font:bold 1.2em/1.6 sans-serif;margin:.3em 0 0;padding-top:.5em}
+article .article-entries,article ul{list-style:disc;margin:.3em 0 0 1.6em;padding:0}
+article .article-entries li,article ul li{margin-bottom:.1em;line-height:inherit}
+article ul+h2,article ul+h3{margin-top:1em}
+article sup.reference{font-size:.8em;line-height:1;vertical-align:super;white-space:nowrap;unicode-bidi:isolate}
+article sup.reference a{padding:0 1px}
+.reflist{font-size:.9em;margin-bottom:.5em;column-width:30em;column-gap:2em}
+.reflist ol.references{margin:.3em 0 0 3.2em;padding:0;list-style:decimal}
+.reflist li{margin-bottom:.1em;break-inside:avoid;overflow-wrap:anywhere}
+.reflist li:target,sup.reference:target{background:var(--review-highlight,#eaf3ff)}
+.cite-backlink{font-weight:bold}.cite-backlink sup{font-weight:normal;font-style:italic}
+article a.external{padding-inline-end:1em;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath fill='%2336c' d='M6 1h5v5L8.86 3.85 4.7 8 4 7.3l4.15-4.16zM2 3h2v1H2v6h6V8h1v2a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1'/%3E%3C/svg%3E") no-repeat right center/.857em}
+.profile-summary td.anchor{white-space:pre-line}
+.profile-summary th[scope]{text-align:left;vertical-align:top}
+.profile-summary .profile-name{background:var(--divider);font-size:1.25em}
+.profile-summary .profile-name span{font-size:.7em}
+article span.anchor{line-height:inherit}
+@media(max-width:650px){.reflist ol.references{margin-inline-start:2.4em}}

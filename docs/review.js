@@ -17,6 +17,10 @@ let lastControl;
 let pending;
 const anchors = new Map();
 let sharedEditsReady;
+let references = {};
+let wikiLinks = [];
+const cited = new Map();
+let leadAnchor;
 
 function element(tag, text) {
   const node = document.createElement(tag);
@@ -49,16 +53,33 @@ async function loadSharedEdits() {
   if (edits.length) decorate();
 }
 
+function linkRanges(text, seen) {
+  const found = [];
+  for (const [term, page] of wikiLinks) {
+    if (seen.has(page)) continue;
+    const start = text.indexOf(term);
+    if (start < 0) continue;
+    const end = start + term.length;
+    if (found.some(range => start < range.end && end > range.start)) continue;
+    seen.add(page);
+    found.push({start, end, url:'https://ja.wikipedia.org/wiki/' + encodeURIComponent(page.replaceAll(' ', '_'))});
+  }
+  return found;
+}
+
 function decorate() {
+  const seen = new Set();
   for (const [id, {node, runs, text}] of anchors) {
     const ranges = notes.filter(note => note.anchor === id && text.slice(note.start, note.end) === note.quote);
+    const links = id.startsWith('profile-name') || id === 'profile-reading' ? [] : linkRanges(text, seen);
     node.classList.toggle('has-note', ranges.length > 0);
     node.classList.toggle('active', target?.anchor === id && !panel.hidden);
     node.replaceChildren();
     let offset = 0;
     for (const run of runs) {
       const end = offset + run.text.length;
-      const limits = [...new Set([offset, end, ...ranges.flatMap(n => [n.start, n.end]).filter(x => x > offset && x < end)])].sort((a,b) => a-b);
+      const cuts = [...ranges.flatMap(n => [n.start, n.end]), ...(run.url ? [] : links.flatMap(l => [l.start, l.end]))];
+      const limits = [...new Set([offset, end, ...cuts.filter(x => x > offset && x < end)])].sort((a,b) => a-b);
       const parent = run.url ? element('a') : run.bold ? element('strong') : node;
       if (run.url) {
         parent.href = run.url;
@@ -69,19 +90,49 @@ function decorate() {
       for (let i = 1; i < limits.length; i++) {
         const from = limits[i-1], to = limits[i];
         const part = text.slice(from, to);
-        parent.append(ranges.some(n => n.start <= from && n.end >= to) ? element('mark', part) : document.createTextNode(part));
+        const content = ranges.some(n => n.start <= from && n.end >= to) ? element('mark', part) : document.createTextNode(part);
+        const link = run.url ? undefined : links.find(l => l.start <= from && l.end >= to);
+        if (link) {
+          const wiki = element('a');
+          wiki.href = link.url;
+          wiki.target = '_blank';
+          wiki.rel = 'noopener noreferrer';
+          wiki.className = 'wikilink';
+          wiki.append(content);
+          parent.append(wiki);
+        } else parent.append(content);
       }
       offset = end;
     }
   }
 }
 
+function citation(name) {
+  if (!references[name]) return document.createTextNode('');
+  if (!cited.has(name)) cited.set(name, {number:cited.size + 1, uses:0});
+  const entry = cited.get(name);
+  const mark = element('sup');
+  mark.className = 'reference';
+  mark.id = 'cite-ref-' + entry.number + '-' + entry.uses++;
+  const link = element('a', '[' + entry.number + ']');
+  link.href = '#cite-note-' + entry.number;
+  mark.append(link);
+  return mark;
+}
+
+function attachPart(parent, part, title, tag = 'span') {
+  const node = element(tag);
+  const lead = !leadAnchor && (leadAnchor = part.id);
+  const name = lead ? part.text.match(/^山本[ 　]?大平(?=（)/)?.[0] : undefined;
+  const runs = name ? [{text:name, bold:true}, {text:part.text.slice(name.length)}] : [{text:part.text}];
+  register(node, part.id, runs, title);
+  parent.append(node);
+  for (const name of part.refs ?? []) parent.append(citation(name));
+}
+
 function attachParagraph(entry, title) {
   const paragraph = element('p');
-  if (entry.preserveWhitespace) paragraph.style.whiteSpace = 'pre-wrap';
-  const name = !article.querySelector('p.anchor') ? entry.text.match(/^山本[ 　]?大平(?=（)/)?.[0] : undefined;
-  const runs = name ? [{text:name, bold:true}, {text:entry.text.slice(name.length)}] : [{text:entry.text}];
-  register(paragraph, entry.id, runs, title);
+  for (const part of entry.parts ?? [entry]) attachPart(paragraph, part, title);
   article.append(paragraph);
 }
 
@@ -89,20 +140,55 @@ function attachEntries(entries, title) {
   const list = element('ul');
   list.className = 'article-entries';
   for (const entry of entries) {
-    const text = entry.date ? entry.title + '（' + entry.date.split('-').map((part, i) =>
-      Number(part) + ['年', '月', '日'][i]).join('') + '）' : entry.title;
     const item = element('li');
-    const span = element('span');
-    register(span, entry.id, [{text}], title);
-    item.append(span);
-    if (entry.date && !entry.dateVerified) {
-      const dateKind = element('small', ' F6 Design掲載日');
-      dateKind.className = 'entry-date-kind';
-      item.append(dateKind);
-    }
+    for (const part of entry.parts ?? [entry]) attachPart(item, part, title);
     list.append(item);
   }
   article.append(list);
+}
+
+function renderReferences() {
+  const box = element('div');
+  box.className = 'reflist';
+  const list = element('ol');
+  list.className = 'references';
+  for (const [name, entry] of cited) {
+    const source = references[name];
+    const item = element('li');
+    item.id = 'cite-note-' + entry.number;
+    const back = element('span');
+    back.className = 'cite-backlink';
+    if (entry.uses === 1) {
+      const up = element('a', '^');
+      up.href = '#cite-ref-' + entry.number + '-0';
+      up.setAttribute('aria-label', '本文へ戻る');
+      back.append(up);
+    } else {
+      back.append('^ ');
+      for (let i = 0; i < entry.uses; i++) {
+        const up = element('a', String.fromCharCode(97 + i % 26));
+        up.href = '#cite-ref-' + entry.number + '-' + i;
+        const wrap = element('sup');
+        wrap.append(up);
+        back.append(wrap, ' ');
+      }
+    }
+    const text = element('span');
+    text.className = 'reference-text';
+    if (source.url) {
+      const link = element('a', source.title);
+      link.href = source.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.className = 'external';
+      text.append(link);
+    } else text.append(source.title);
+    if (source.note) text.append(' ' + source.note);
+    item.append(back, ' ', text);
+    list.append(item);
+  }
+  box.append(list);
+  article.append(box);
 }
 
 function render(data) {
@@ -110,8 +196,8 @@ function render(data) {
     if (group.id !== 'intro') {
       const heading = element('h' + depth, group.title);
       heading.id = group.id;
-      const firstId = group.paragraphs?.[0]?.id ?? group.entries?.[0]?.id ??
-        (group.books ? 'book-1' : group.subsections?.[0]?.entries?.[0]?.id);
+      const first = group.paragraphs?.[0] ?? group.entries?.[0] ?? group.subsections?.[0]?.entries?.[0];
+      const firstId = first?.parts?.[0]?.id ?? first?.id;
       if (firstId) {
         const action = element('span');
         action.className = 'section-edit';
@@ -125,8 +211,8 @@ function render(data) {
       article.append(heading);
     }
     for (const entry of group.paragraphs ?? []) attachParagraph(entry, group.title);
-    if (group.books) renderBooks(data.books);
     if (group.entries?.length) attachEntries(group.entries, group.title);
+    if (group.references) renderReferences();
     if (group.links?.length) {
       const list = element('ul');
       for (const external of group.links) {
@@ -135,7 +221,9 @@ function render(data) {
         link.href = external.url;
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
+        link.className = 'external';
         item.append(link);
+        if (external.note) item.append(' ' + external.note);
         list.append(item);
       }
       article.append(list);
@@ -143,6 +231,8 @@ function render(data) {
     for (const child of group.subsections ?? []) renderSection(child, depth + 1);
   }
 
+  references = data.references ?? {};
+  wikiLinks = Object.entries(data.wikiLinks ?? {}).sort((a, b) => b[0].length - a[0].length);
   if (data.profile) renderProfile(data.profile);
   for (const group of data.sections) renderSection(group);
   decorate();
@@ -180,39 +270,6 @@ function renderProfile(profile) {
   edit.setAttribute('aria-label', 'プロフィールを編集');
   edit.addEventListener('click', () => openEdit('profile-name', edit));
   actions.append('[', edit, ']');
-  article.append(table);
-}
-
-function renderBooks(books) {
-  const table = element('table');
-  table.className = 'books-table';
-  const head = table.createTHead().insertRow();
-  for (const name of ['刊行年月','書名','出版社']) {
-    const th = element('th', name);
-    th.scope = 'col';
-    head.append(th);
-  }
-  const body = table.createTBody();
-  books.forEach((book, i) => {
-    const row = body.insertRow();
-    row.insertCell().textContent = book[0].text;
-    // The title remains clickable for editing. The catalog link is a separate action.
-    const cell = row.insertCell();
-    const name = element('span');
-    register(name, 'book-' + (i+1), [{text:book[1].text}], '著書一覧');
-    const source = element('a',' 書誌');
-    source.href = book[1].url;
-    source.target = '_blank';
-    source.rel = 'noopener noreferrer';
-    cell.append(name, source);
-    const publisher = row.insertCell();
-    publisher.append(document.createTextNode(book[2].text));
-    if (book[1].isbn) {
-      const identifier = element('small', 'ISBN ' + book[1].isbn);
-      identifier.className = 'book-isbn';
-      publisher.append(identifier);
-    }
-  });
   article.append(table);
 }
 
@@ -426,7 +483,7 @@ const decode64 = text => Uint8Array.from(atob(text.replaceAll('-','+').replaceAl
   if (candidate) history.replaceState(null,'',location.pathname+location.search);
   try {
     if (!key || !/^[A-Za-z0-9_-]{43}$/.test(key)) throw new Error();
-    const res = await fetch('article-v7.json');
+    const res = await fetch('article-v8.json');
     if (!res.ok) throw new Error();
     const file = await res.json();
     const cipherKey = await crypto.subtle.importKey('raw',decode64(key),'AES-GCM',false,['decrypt']);
@@ -559,7 +616,7 @@ async function openEdit(anchor, control) {
     control.disabled = false;
   }
 }
-byId('review-edit').addEventListener('click', event => openEdit(article.querySelector('p.anchor')?.id, event.currentTarget));
+byId('review-edit').addEventListener('click', event => openEdit(leadAnchor, event.currentTarget));
 byId('edit-target').addEventListener('click', event => openEdit(target?.anchor, event.currentTarget));
 
 editSelect.addEventListener('change', () => {
