@@ -72,6 +72,7 @@ function decorate() {
   for (const [id, {node, runs, text}] of anchors) {
     const ranges = notes.filter(note => note.anchor === id && text.slice(note.start, note.end) === note.quote);
     const links = id.startsWith('profile-name') || id === 'profile-reading' ? [] : linkRanges(text, seen);
+    const listed = id === 'profile-occupation' || id === 'profile-position' || id === 'profile-education';
     node.classList.toggle('has-note', ranges.length > 0);
     node.classList.toggle('active', target?.anchor === id && !panel.hidden);
     node.replaceChildren();
@@ -89,7 +90,7 @@ function decorate() {
       if (parent !== node) node.append(parent);
       for (let i = 1; i < limits.length; i++) {
         const from = limits[i-1], to = limits[i];
-        const part = text.slice(from, to);
+        const part = listed ? text.slice(from, to).replaceAll('、', '\n') : text.slice(from, to);
         const content = ranges.some(n => n.start <= from && n.end >= to) ? element('mark', part) : document.createTextNode(part);
         const link = run.url ? undefined : links.find(l => l.start <= from && l.end >= to);
         if (link) {
