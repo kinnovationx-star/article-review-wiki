@@ -106,6 +106,7 @@ function decorate() {
       offset = end;
     }
     if (id === 'profile-birth') addFlag(node);
+    if (id.startsWith('profile-') && node.tagName === 'TD') node.parentElement.hidden = ['', '消去', '削除'].includes(text.trim());
   }
 }
 
