@@ -20,6 +20,15 @@ let sharedEditsReady;
 let references = {};
 let wikiLinks = [];
 let supersededEdits = [];
+let isolatedNotes = false;
+let anchorAliases = {};
+const toStorage = anchor => anchorAliases[anchor] ?? anchor;
+function fromStorage(item) {
+  if (!item || !item.anchor) return item;
+  const display = Object.keys(anchorAliases).find(name => anchorAliases[name] === item.anchor);
+  if (display) return {...item, anchor: display};
+  return item.anchor in anchorAliases ? null : item;
+}
 const cited = new Map();
 let leadAnchor;
 
@@ -257,6 +266,8 @@ function render(data) {
 
   references = data.references ?? {};
   supersededEdits = data.supersededEdits ?? [];
+  isolatedNotes = data.isolatedNotes === true;
+  anchorAliases = data.anchorAliases ?? {};
   wikiLinks = Object.entries(data.wikiLinks ?? {}).sort((a, b) => b[0].length - a[0].length);
   if (data.profile) renderProfile(data.profile);
   for (const group of data.sections) renderSection(group);
@@ -316,7 +327,8 @@ function capture(anchor) {
 
 function refreshPanel() {
   byId('comments').replaceChildren();
-  const relevant = target ? notes.filter(n => n.anchor === target.anchor) : notes;
+  const pool = isolatedNotes ? notes.filter(n => anchors.has(n.anchor)) : notes;
+  const relevant = target ? pool.filter(n => n.anchor === target.anchor) : pool;
   for (const note of relevant) {
     const item = element('section');
     const entry = anchors.get(note.anchor);
@@ -370,6 +382,12 @@ function closePanel() {
 }
 
 async function request(action, fields = {}) {
+  if (fields.comment) fields = {...fields, comment: {...fields.comment, anchor: toStorage(fields.comment.anchor)}};
+  if (fields.edit) {
+    const edit = {...fields.edit, anchor: toStorage(fields.edit.anchor)};
+    if (edit.anchor !== fields.edit.anchor) delete edit.url;
+    fields = {...fields, edit};
+  }
   const response = await fetch(endpoint, {
     method: 'POST',
     credentials: 'omit',
@@ -380,7 +398,15 @@ async function request(action, fields = {}) {
   if (!response.ok) throw new Error('通信に失敗しました。');
   const result = await response.json();
   if (result.error) throw new Error(result.error);
-  return result.data;
+  const data = result.data;
+  if (Array.isArray(data)) return data.map(fromStorage).filter(Boolean);
+  if (data && typeof data === 'object') {
+    const mapped = {...data};
+    for (const name of ['saved', 'conflict']) if (mapped[name]) mapped[name] = fromStorage(mapped[name]);
+    if (data.anchor) return fromStorage(data);
+    return mapped;
+  }
+  return data;
 }
 
 async function sync() {
@@ -508,7 +534,7 @@ const decode64 = text => Uint8Array.from(atob(text.replaceAll('-','+').replaceAl
   if (candidate) history.replaceState(null,'',location.pathname+location.search);
   try {
     if (!key || !/^[A-Za-z0-9_-]{43}$/.test(key)) throw new Error();
-    const res = await fetch('article-v8.json', {cache:'no-cache'});
+    const res = await fetch(document.querySelector('meta[name="article-file"]')?.content || 'article-v8.json', {cache:'no-cache'});
     if (!res.ok) throw new Error();
     const file = await res.json();
     const cipherKey = await crypto.subtle.importKey('raw',decode64(key),'AES-GCM',false,['decrypt']);
