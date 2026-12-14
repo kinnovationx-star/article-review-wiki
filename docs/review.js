@@ -19,6 +19,7 @@ const anchors = new Map();
 let sharedEditsReady;
 let references = {};
 let wikiLinks = [];
+let supersededEdits = [];
 const cited = new Map();
 let leadAnchor;
 
@@ -39,6 +40,7 @@ function register(node, id, runs, label) {
 function applySharedEdit(edit) {
   const entry = anchors.get(edit.anchor);
   if (!entry) return;
+  if (supersededEdits.includes(edit.id)) { entry.revision = edit.id; return; }
   const name = entry.originalRuns[0]?.bold ? edit.text.match(/^山本[ 　]?大平(?=（)/)?.[0] : undefined;
   const url = edit.anchor === 'profile-website' ? edit.url : undefined;
   entry.text = edit.text;
@@ -254,6 +256,7 @@ function render(data) {
   }
 
   references = data.references ?? {};
+  supersededEdits = data.supersededEdits ?? [];
   wikiLinks = Object.entries(data.wikiLinks ?? {}).sort((a, b) => b[0].length - a[0].length);
   if (data.profile) renderProfile(data.profile);
   for (const group of data.sections) renderSection(group);
