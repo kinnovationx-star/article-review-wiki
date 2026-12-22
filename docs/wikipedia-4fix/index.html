@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>山本大平 — 記事案（ご指摘4点を反映した版）</title>
+<style>body{margin:0;padding:48px 20px;font:16px/1.8 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:#202122;background:#fff}p{max-width:34em;margin:0 auto}</style>
+</head>
+<body><p id="m" role="status">読み込んでいます。</p>
+<script>
+(async () => {
+  const m = document.getElementById('m');
+  const k = new URLSearchParams(location.hash.slice(1)).get('view');
+  if (!k) { m.textContent = 'このページは、共有されたリンクから開いてください。'; return; }
+  const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  try {
+    const r = await fetch('page.json', { cache: 'no-store' });
+    if (!r.ok) throw new Error('load');
+    const p = await r.json();
+    const raw = bytes(k.replace(/-/g, '+').replace(/_/g, '/'));
+    const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+    const out = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(p.iv) }, key, bytes(p.data));
+    const html = new TextDecoder().decode(out);
+    document.open(); document.write(html); document.close();
+  } catch (e) {
+    m.textContent = e.message === 'load' ? '読み込めませんでした。少し待ってから、もう一度開いてください。' : 'リンクが途中で切れている可能性があります。共有されたリンク全体を開いてください。';
+  }
+})();
+</script>
+</body>
+</html>
